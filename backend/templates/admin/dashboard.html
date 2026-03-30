@@ -1,0 +1,143 @@
+{% extends "admin/base.html" %}
+{% block title %}Galleries{% endblock %}
+{% block nav %}
+<li><a href="/admin/logout">Sign out</a></li>
+{% endblock %}
+{% block content %}
+
+{% if msg == "created" %}
+<p role="status">Gallery saved. Give the client the code below and upload files in Backblaze under that folder prefix.</p>
+{% elif msg == "b2saved" %}
+<p role="status">Backblaze settings saved.</p>
+{% elif msg == "b2cleared" %}
+<p role="status">Backblaze settings cleared.</p>
+{% elif msg == "b2testok" %}
+<p role="status">Backblaze connection test OK.</p>
+{% elif msg == "b2testfail" %}
+<p role="alert">Backblaze connection test failed. Check endpoint / key / bucket.</p>
+{% if b2err %}
+<p class="muted"><strong>Details:</strong> <code>{{ b2err }}</code></p>
+{% endif %}
+{% elif msg == "b2error_missing" %}
+<p role="alert">Missing one or more required B2 fields (endpoint, key id, bucket, application key).</p>
+{% elif msg == "b2error_endpoint" %}
+<p role="alert">Endpoint URL must start with <code>https://</code> (or <code>http://</code> for local testing).</p>
+{% elif msg == "deleted" %}
+<p role="status">Gallery removed from this server (B2 files are not deleted).</p>
+{% elif msg == "envonly" %}
+<p role="alert">That code only exists in server environment variables. Remove it from <code>GALLERY_CODES_JSON</code> and restart.</p>
+{% elif msg == "missing" %}
+<p role="alert">Code was not found in <code>galleries.json</code>.</p>
+{% elif msg == "error" %}
+<p role="alert">Something went wrong.</p>
+{% endif %}
+
+<section>
+  <h2>Status</h2>
+  <ul>
+    <li>Backblaze: {% if b2_ok %}<span>configured</span>{% else %}<strong>not configured</strong>{% endif %}{% if b2_host %} — <code>{{ b2_host }}</code>{% endif %}{% if b2_bucket %} / bucket <code>{{ b2_bucket }}</code>{% endif %}</li>
+    <li>Mobile app JWT: {% if jwt_ok %}ok{% else %}<strong>set JWT_SECRET (32+ chars)</strong>{% endif %}</li>
+    <li>Registry file: <code>{{ galleries_path }}</code></li>
+    <li>Mode: {% if explicit %}<strong>explicit</strong> (only listed codes work){% else %}open (any code → <code>{{ default_base }}&lt;CODE&gt;/</code>){% endif %}</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Backblaze B2 settings</h2>
+  <p class="muted">These are stored on the server (not in your iOS app). Endpoint should look like <code>https://s3.us-west-004.backblazeb2.com</code>.</p>
+
+  <form method="post" action="/admin/ui/b2/save">
+    <label>Endpoint URL
+      <input type="text" name="endpoint_url" placeholder="https://s3.YOUR_REGION.backblazeb2.com" value="{{ b2_endpoint_url or '' }}" autocomplete="off">
+    </label>
+    <label>Application Key ID
+      <input type="text" name="key_id" placeholder="B2 key id" value="{{ b2_key_id or '' }}" autocomplete="off">
+    </label>
+    <label>Application Key (secret)
+      <input type="password" name="application_key" placeholder="Paste the secret key here" autocomplete="off">
+    </label>
+    <label>Bucket name
+      <input type="text" name="bucket" placeholder="your-bucket-name" value="{{ b2_bucket or '' }}" autocomplete="off">
+    </label>
+
+    <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+      <button type="submit">Save B2 settings</button>
+      <span class="muted" aria-hidden="true"></span>
+    </div>
+  </form>
+
+  <form method="post" action="/admin/ui/b2/test" style="margin-top: 1rem">
+    <button type="submit" class="secondary" onclick="return confirm('Test B2 connection?')">Test connection</button>
+  </form>
+</section>
+
+<section>
+  <h2>Add gallery</h2>
+  <p class="muted">Leave code empty to generate one. Leave folder empty to use <code>{{ default_base }}&lt;CODE&gt;/</code>.</p>
+  <form method="post" action="/admin/ui/galleries">
+    <div class="grid">
+      <label>Couple / event title (shown in app)
+        <input type="text" name="title" placeholder="e.g. Sarah & John" autocomplete="off">
+      </label>
+      <label>Client code
+        <div class="grid" style="grid-template-columns: 1fr auto; gap: 0.5rem; align-items: end;">
+          <input type="text" name="code" id="code" placeholder="auto" autocomplete="off" style="text-transform: uppercase;">
+          <button type="button" id="gen" class="secondary">Generate</button>
+        </div>
+      </label>
+    </div>
+    <label>B2 folder prefix (objects must live under this path)
+      <input type="text" name="prefix" placeholder="e.g. deliveries/ABC12/" autocomplete="off">
+    </label>
+    <button type="submit">Save gallery</button>
+  </form>
+</section>
+
+<section>
+  <h2>Your galleries</h2>
+  {% if not rows %}
+  <p class="muted">No galleries yet. Add one above, then upload photos/videos in Backblaze under that prefix.</p>
+  {% else %}
+  <figure>
+    <table role="grid">
+      <thead>
+        <tr>
+          <th>Client code</th>
+          <th>Title</th>
+          <th>B2 prefix</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td><code>{{ r.code }}</code>{% if r.env_only %} <span class="muted">(env)</span>{% endif %}</td>
+          <td>{{ r.title or "—" }}</td>
+          <td><code>{{ r.prefix }}</code></td>
+          <td>
+            {% if r.deletable %}
+            <form method="post" action="/admin/ui/galleries/delete" style="margin:0" onsubmit="return confirm('Remove this gallery from the server?');">
+              <input type="hidden" name="code" value="{{ r.code }}">
+              <button type="submit" class="secondary">Remove</button>
+            </form>
+            {% else %}
+            <span class="muted">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </figure>
+  {% endif %}
+</section>
+
+<script>
+document.getElementById("gen").addEventListener("click", async function () {
+  const res = await fetch("/admin/ui/api/new-code", { credentials: "same-origin" });
+  if (!res.ok) { alert("Could not generate code."); return; }
+  const data = await res.json();
+  document.getElementById("code").value = data.code;
+});
+</script>
+{% endblock %}

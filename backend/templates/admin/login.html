@@ -1,0 +1,20 @@
+{% extends "admin/base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block content %}
+<article>
+  <header>
+    <h1>Admin sign in</h1>
+    <p class="muted">Use <code>ADMIN_PASSWORD</code> if you set it; otherwise use your <code>ADMIN_API_KEY</code>.</p>
+  </header>
+  {% if error %}
+  <p role="alert">{{ error }}</p>
+  {% endif %}
+  <form method="post" action="/admin/login">
+    <label>
+      Password
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button type="submit">Sign in</button>
+  </form>
+</article>
+{% endblock %}

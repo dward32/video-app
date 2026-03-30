@@ -1,0 +1,37 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# After deploy, set your iOS app GALLERY_API_BASE to: https://<your-service-name>.onrender.com
+#
+# Required env vars (Dashboard → Environment):
+#   DATABASE_URL        — from Render PostgreSQL (recommended); galleries + B2 admin settings persist.
+#   ADMIN_API_KEY       — long random string (API + admin login if ADMIN_PASSWORD unset)
+#   ADMIN_PASSWORD      — optional; web admin login
+#   JWT_SECRET          — 32+ chars (mobile app session tokens)
+#
+# Backblaze (pick one):
+#   Set B2_* below, OR use the admin UI after first deploy (see DEPLOY_RENDER.md — ephemeral disk caveat).
+#
+services:
+  - type: web
+    name: client-gallery-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      # Add secrets in the Render dashboard (do not commit real values):
+      # - key: ADMIN_API_KEY
+      #   sync: false
+      # - key: ADMIN_PASSWORD
+      #   sync: false
+      # - key: JWT_SECRET
+      #   sync: false
+      # - key: B2_ENDPOINT_URL
+      #   sync: false
+      # - key: B2_KEY_ID
+      #   sync: false
+      # - key: B2_APPLICATION_KEY
+      #   sync: false
+      # - key: B2_BUCKET
+      #   sync: false
+      - key: ADMIN_SESSION_HTTPS_ONLY
+        value: "1"
